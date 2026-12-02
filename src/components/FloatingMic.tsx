@@ -25,8 +25,16 @@ function getGreetingInLanguage(lang: string): string {
       return 'Hallo! Ich hore zu.';
     case 'hi-IN':
       return 'Namaste! Main sun raha hoon.';
+    case 'bn-BD':
+      return 'Hello! Ami shunchi.';
+    case 'ta-IN':
+      return 'Vanakkam! Naan ketkiren.';
     case 'tr-TR':
       return 'Merhaba! Dinliyorum.';
+    case 'id-ID':
+      return 'Halo! Saya mendengarkan.';
+    case 'sw-KE':
+      return 'Hujambo! Ninasikiliza.';
     default:
       return 'Hello! I am listening.';
   }

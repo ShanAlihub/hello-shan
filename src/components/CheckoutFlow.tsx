@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { CheckIcon, WalletIcon } from './Icons';
+import { CheckIcon, EditIcon, WalletIcon } from './Icons';
 import {
   addPaymentVerification,
   getCurrentUser,
@@ -51,6 +51,11 @@ export function CheckoutFlow({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (plan.purchasable === false || plan.id === 'lifetime') {
+      setError('Lifetime Free is granted by the admin only and cannot be purchased.');
+      return;
+    }
 
     if (!selectedMethod) {
       setError('No payment method is currently enabled.');
@@ -133,7 +138,7 @@ export function CheckoutFlow({
         <div>
           <h2 className="card-title" style={{ marginBottom: 2 }}>
             <WalletIcon size={18} />
-            Checkout: {plan.name}
+            Pay for {plan.name}
           </h2>
           <p className="field-hint" style={{ margin: 0 }}>
             PKR {plan.pricePkr}/{plan.interval}
@@ -145,6 +150,7 @@ export function CheckoutFlow({
           className="btn btn-secondary btn-sm"
           onClick={onClose}
         >
+          <EditIcon size={14} />
           Change plan
         </button>
       </div>
@@ -157,7 +163,7 @@ export function CheckoutFlow({
       ) : (
         <>
           <div className="field">
-            <span className="field-label">1. Choose an enabled payment method</span>
+            <span className="field-label">1. Pick how to pay</span>
             <div className="chip-row">
               {enabledMethods.map((method) => (
                 <button
@@ -170,6 +176,7 @@ export function CheckoutFlow({
                   }
                   onClick={() => handleMethodChange(method.id)}
                 >
+                  <WalletIcon size={14} />
                   {method.displayName || method.name}
                 </button>
               ))}
@@ -179,7 +186,7 @@ export function CheckoutFlow({
           {selectedMethod && selectedMethod.type === 'manual' && (
             <form onSubmit={handleSubmit} className="form-stack">
               <div className="alert alert-info">
-                <strong>Wallet Numbers &amp; Instructions</strong>
+                <strong>Where to send payment</strong>
                 <div style={{ marginTop: 4 }}>
                   {selectedMethod.accountHint ||
                     'JazzCash: 0300-1234567 • EasyPaisa: 0345-7654321 • NayaPay: 0312-9876543'}
@@ -227,7 +234,7 @@ export function CheckoutFlow({
               </label>
 
               <label className="field">
-                <span className="field-label">Screenshot note (optional)</span>
+                <span className="field-label">Extra note (optional)</span>
                 <input
                   type="text"
                   className="input"
@@ -253,7 +260,8 @@ export function CheckoutFlow({
               )}
 
               <button type="submit" className="btn btn-primary btn-full">
-                Submit Payment Proof (PKR {plan.pricePkr})
+                <CheckIcon size={16} />
+                Send Payment Proof (PKR {plan.pricePkr})
               </button>
             </form>
           )}
@@ -341,7 +349,8 @@ export function CheckoutFlow({
               )}
 
               <button type="submit" className="btn btn-primary btn-full">
-                Record Demo Card Request (PKR {plan.pricePkr})
+                <WalletIcon size={16} />
+                Submit Demo Card (PKR {plan.pricePkr})
               </button>
             </form>
           )}

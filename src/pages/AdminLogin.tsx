@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShieldIcon } from '../components/Icons';
+import { Logo } from '../components/Logo';
 import { loginAdmin, setAdminSessionActive } from '../lib/store';
 
 export function AdminLogin() {
@@ -38,9 +39,7 @@ export function AdminLogin() {
           <h1 className="page-title">Admin Login</h1>
           <p className="page-subtitle">Sign in to manage Hello Shan</p>
         </div>
-        <span className="feature-icon icon-violet">
-          <ShieldIcon size={20} />
-        </span>
+        <Logo size="medium" />
       </div>
 
       <form onSubmit={handleSubmit} className="card form-stack">
@@ -79,12 +78,13 @@ export function AdminLogin() {
           className="btn btn-primary btn-full"
           disabled={checking}
         >
-          {checking ? 'Verifying...' : 'Sign In'}
+          <ShieldIcon size={16} />
+          {checking ? 'Checking...' : 'Sign In'}
         </button>
       </form>
 
       <p className="field-hint" style={{ textAlign: 'center', margin: 0 }}>
-        Demo admin seeded; password is held by the owner.
+        Owner access only — enter your admin email and password.
       </p>
     </>
   );
