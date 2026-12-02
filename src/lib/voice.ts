@@ -11,6 +11,7 @@ export interface SpeakOptions {
   rate?: number;
   lang?: string;
   preference?: 'male' | 'female';
+  preferredName?: string;
   onStart?: () => void;
   onEnd?: () => void;
   onError?: () => void;
@@ -80,9 +81,17 @@ export function pickMaleVoice(
 export function pickVoiceByPreference(
   voices: SpeechSynthesisVoice[],
   preference: 'male' | 'female',
-  lang?: string
+  lang?: string,
+  preferredName?: string
 ): SpeechSynthesisVoice | undefined {
   if (!voices.length) return undefined;
+
+  const exactName = preferredName?.trim();
+  if (exactName) {
+    const namedVoice = voices.find((v) => v.name === exactName);
+    if (namedVoice) return namedVoice;
+  }
+
   if (preference === 'male') {
     return pickMaleVoice(voices, lang);
   }
@@ -116,7 +125,8 @@ export function cancelSpeech(): void {
 export function speak(
   text: string,
   langOrOptions: string | SpeakOptions = 'ur-PK',
-  preference: 'male' | 'female' = 'male'
+  preference: 'male' | 'female' = 'male',
+  preferredName?: string
 ): boolean {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     if (typeof langOrOptions === 'object') {
@@ -127,12 +137,13 @@ export function speak(
 
   const opts: SpeakOptions =
     typeof langOrOptions === 'string'
-      ? { lang: langOrOptions, preference }
+      ? { lang: langOrOptions, preference, preferredName }
       : langOrOptions;
 
   const synth = window.speechSynthesis;
   const normalizedLang = normalizeSpeechLang(opts.lang ?? 'ur-PK');
   const voicePref = opts.preference ?? 'male';
+  const voiceModelName = opts.preferredName ?? preferredName;
   synth.cancel();
 
   const utterance = new SpeechSynthesisUtterance(text);
@@ -143,7 +154,12 @@ export function speak(
 
   const voices = synth.getVoices();
   if (voices.length > 0) {
-    const chosen = pickVoiceByPreference(voices, voicePref, normalizedLang);
+    const chosen = pickVoiceByPreference(
+      voices,
+      voicePref,
+      normalizedLang,
+      voiceModelName
+    );
     if (chosen) {
       utterance.voice = chosen;
     }

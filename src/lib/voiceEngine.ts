@@ -4,12 +4,14 @@ import {
   type ConversationMemory,
   type TurnResult,
 } from './agent';
+import { stripWakePrefix } from './intents';
+import { isOnline } from './offline';
 import { getSettings, type AppSettings } from './store';
 import {
   cancelSpeech,
   isSpeechRecognitionSupported,
   normalizeSpeechLang,
-  pickMaleVoice,
+  pickVoiceByPreference,
 } from './voice';
 
 interface BrowserSpeechRecognitionAlternative {
@@ -165,16 +167,7 @@ export class VoiceEngine {
   }
 
   private matchesWakeName(text: string, wakeName: string): boolean {
-    const lower = text.toLowerCase().trim();
-    const wake = (wakeName || 'Hello Shan').trim().toLowerCase();
-    const parts = wake.split(/\s+/).filter(Boolean);
-    const shortName = parts[parts.length - 1] ?? wake;
-    return (
-      lower === wake ||
-      lower === shortName ||
-      lower.startsWith(`${wake} `) ||
-      lower.startsWith(`${shortName} `)
-    );
+    return stripWakePrefix(text, wakeName).hadWake;
   }
 
   private createRecognition(settings: AppSettings): BrowserSpeechRecognition | null {
@@ -335,7 +328,8 @@ export class VoiceEngine {
     const settings = getSettings();
     const synth = window.speechSynthesis;
     const normalizedLang = normalizeSpeechLang(settings.language);
-    const rate = settings.slowMode ? 0.75 : 1.0;
+    const rate =
+      settings.slowMode || settings.mode === 'simple' ? 0.75 : 1.0;
 
     return new Promise<void>((resolve) => {
       const finish = () => {
@@ -361,12 +355,16 @@ export class VoiceEngine {
       utterance.lang = normalizedLang;
       utterance.rate = rate;
 
-      // Male voice first — men's voices only
       const voices = synth.getVoices();
       if (voices.length > 0) {
-        const male = pickMaleVoice(voices, normalizedLang);
-        if (male) {
-          utterance.voice = male;
+        const chosen = pickVoiceByPreference(
+          voices,
+          settings.voice,
+          normalizedLang,
+          settings.voiceModel
+        );
+        if (chosen) {
+          utterance.voice = chosen;
         }
       }
 
@@ -408,6 +406,7 @@ export class VoiceEngine {
     }
 
     const result = await handleTurn(transcript, settings, {
+      online: isOnline(),
       onHolding: (line) => {
         this.holdingLine = line;
         this.callbacks.onHolding?.(line);
