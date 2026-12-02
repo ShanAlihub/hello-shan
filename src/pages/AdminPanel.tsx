@@ -2,36 +2,53 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import {
+  BarChartIcon,
   CheckIcon,
+  DashboardIcon,
+  EditIcon,
+  LogOutIcon,
   PlusIcon,
+  SettingsIcon,
   ShieldIcon,
+  SparkleIcon,
   TrashIcon,
   UsersIcon,
   WalletIcon,
+  XIcon,
 } from '../components/Icons';
 import {
   addPaymentProvider,
   approvePaymentVerification,
   changeAdminPassword,
   deletePlan,
+  deleteUser,
   getAdminUser,
+  getAnalytics,
+  getLifetimeGrants,
   getPaymentMethods,
   getPaymentVerifications,
   getPlans,
   getReferral,
+  getSettings,
   getStreak,
   getUsers,
+  grantLifetimeAccess,
   isAdminSessionActive,
   rejectPaymentVerification,
+  revokeLifetimeAccess,
   savePaymentMethod,
   savePlan,
+  saveSettings,
   setAdminSessionActive,
   STORE_UPDATED_EVENT,
   testPaymentProviderConnection,
   toggleUserStatus,
   updateAdminName,
+  updateUser,
   type AdminUser,
+  type AnalyticsReport,
   type DemoUser,
+  type LifetimeGrant,
   type PaymentMethod,
   type PaymentMethodType,
   type PaymentVerification,
@@ -42,6 +59,8 @@ import {
 
 type AdminTab =
   | 'Overview'
+  | 'Analytics'
+  | 'Lifetime'
   | 'Payment Methods'
   | 'Verifications'
   | 'Plans'
@@ -50,12 +69,35 @@ type AdminTab =
 
 const TABS: AdminTab[] = [
   'Overview',
+  'Analytics',
+  'Lifetime',
   'Payment Methods',
   'Verifications',
   'Plans',
   'Users',
   'Settings',
 ];
+
+function renderTabIcon(tab: AdminTab) {
+  switch (tab) {
+    case 'Overview':
+      return <DashboardIcon size={14} />;
+    case 'Analytics':
+      return <BarChartIcon size={14} />;
+    case 'Lifetime':
+      return <SparkleIcon size={14} />;
+    case 'Payment Methods':
+      return <WalletIcon size={14} />;
+    case 'Verifications':
+      return <CheckIcon size={14} />;
+    case 'Plans':
+      return <PlusIcon size={14} />;
+    case 'Users':
+      return <UsersIcon size={14} />;
+    case 'Settings':
+      return <SettingsIcon size={14} />;
+  }
+}
 
 const REGION_LOCKED_IDS = new Set(['stripe', 'paypal', 'razorpay']);
 const PROVIDER_PRODUCT_KEYS = [
@@ -165,6 +207,7 @@ function ProviderRow({
             className="btn btn-secondary btn-sm"
             onClick={() => setExpanded((prev) => !prev)}
           >
+            <SettingsIcon size={14} />
             {expanded ? 'Hide' : 'Configure'}
           </button>
         </div>
@@ -319,6 +362,7 @@ function ProviderRow({
 
           <div className="input-row" style={{ flexWrap: 'wrap' }}>
             <button type="submit" className="btn btn-secondary btn-sm">
+              <CheckIcon size={14} />
               Save Fields
             </button>
             <button
@@ -327,8 +371,12 @@ function ProviderRow({
               disabled={isRegionLocked}
               onClick={handleSimulateTest}
             >
-              Test Connection (Simulated)
+              <SparkleIcon size={14} />
+              Test Connection (Simulated test)
             </button>
+          </div>
+          <div className="field-hint">
+            Simulated test — this checks your saved fields only. It does not connect to any live payment gateway. Connect a real provider to test live.
           </div>
         </form>
       )}
@@ -381,7 +429,7 @@ function PlanEditorCard({
             {plan.pricePkr === 0 ? 'Free' : `PKR ${plan.pricePkr}/mo`}
           </span>
         </div>
-        {plan.id !== 'free' && (
+        {plan.id !== 'free' && plan.id !== 'lifetime' && (
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -393,6 +441,12 @@ function PlanEditorCard({
           </button>
         )}
       </div>
+
+      {plan.id === 'lifetime' && (
+        <div className="alert alert-info">
+          Admin grant only — not available for purchase at checkout.
+        </div>
+      )}
 
       <div className="admin-grid-2">
         <label className="field">
@@ -438,7 +492,7 @@ function PlanEditorCard({
       </label>
 
       <div className="field">
-        <span className="field-label">Provider product IDs (no-code mapping)</span>
+        <span className="field-label">Gateway plan IDs (optional)</span>
         <div className="admin-grid-2">
           {PROVIDER_PRODUCT_KEYS.map((pk) => (
             <label key={pk.id} className="field">
@@ -464,6 +518,7 @@ function PlanEditorCard({
       )}
 
       <button type="submit" className="btn btn-primary btn-sm">
+        <CheckIcon size={14} />
         Save Plan
       </button>
     </form>
@@ -485,6 +540,31 @@ export function AdminPanel() {
   const [plans, setPlans] = useState<Plan[]>(() => getPlans());
   const [referral, setReferral] = useState<ReferralRecord>(() => getReferral());
   const [streak, setStreak] = useState<StreakState>(() => getStreak());
+  const [analytics, setAnalytics] = useState<AnalyticsReport>(() =>
+    getAnalytics()
+  );
+  const [lifetimeGrants, setLifetimeGrants] = useState<LifetimeGrant[]>(() =>
+    getLifetimeGrants()
+  );
+
+  // Lifetime grant form state
+  const [lifetimeEmail, setLifetimeEmail] = useState('');
+  const [lifetimePassword, setLifetimePassword] = useState('');
+  const [lifetimeFeedback, setLifetimeFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+
+  // Users search, inline edit, and delete confirmation state
+  const [userSearch, setUserSearch] = useState('');
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
+  const [editUserName, setEditUserName] = useState('');
+  const [editUserEmail, setEditUserEmail] = useState('');
+  const [editUserPlanId, setEditUserPlanId] = useState('free');
+  const [userEditError, setUserEditError] = useState<string | null>(null);
+  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(
+    null
+  );
 
   // Add-provider form state
   const [showAddProvider, setShowAddProvider] = useState(false);
@@ -514,6 +594,10 @@ export function AdminPanel() {
   // Settings tab state
   const [adminNameInput, setAdminNameInput] = useState(adminUser.name);
   const [nameSavedMsg, setNameSavedMsg] = useState<string | null>(null);
+  const [googleClientId, setGoogleClientId] = useState(
+    () => getSettings().googleClientId ?? ''
+  );
+  const [googleSavedMsg, setGoogleSavedMsg] = useState<string | null>(null);
   const [oldPw, setOldPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [confirmPw, setConfirmPw] = useState('');
@@ -531,6 +615,9 @@ export function AdminPanel() {
       setPlans(getPlans());
       setReferral(getReferral());
       setStreak(getStreak());
+      setAnalytics(getAnalytics());
+      setLifetimeGrants(getLifetimeGrants());
+      setGoogleClientId(getSettings().googleClientId ?? '');
     };
     window.addEventListener(STORE_UPDATED_EVENT, sync);
     return () => window.removeEventListener(STORE_UPDATED_EVENT, sync);
@@ -658,6 +745,81 @@ export function AdminPanel() {
     setPwFeedback({ ok: true, text: 'Admin password updated successfully.' });
   };
 
+  const handleSaveGoogleClientId = (e: FormEvent) => {
+    e.preventDefault();
+    const current = getSettings();
+    const updated = saveSettings({
+      ...current,
+      googleClientId: googleClientId.trim(),
+    });
+    setGoogleClientId(updated.googleClientId ?? '');
+    setGoogleSavedMsg(
+      updated.googleClientId
+        ? 'Google OAuth Client ID saved.'
+        : 'Google OAuth Client ID cleared.'
+    );
+    window.setTimeout(() => setGoogleSavedMsg(null), 2500);
+  };
+
+  const handleGrantLifetime = (e: FormEvent) => {
+    e.preventDefault();
+    setLifetimeFeedback(null);
+    const res = grantLifetimeAccess(lifetimeEmail, lifetimePassword);
+    if (!res.ok) {
+      setLifetimeFeedback({
+        ok: false,
+        text: res.error || 'Could not grant lifetime access.',
+      });
+      return;
+    }
+    setLifetimeEmail('');
+    setLifetimePassword('');
+    setLifetimeGrants(getLifetimeGrants());
+    setUsers(getUsers());
+    setLifetimeFeedback({
+      ok: true,
+      text: 'Lifetime free access granted. Password stored as SHA-256 hash only.',
+    });
+  };
+
+  const handleRevokeLifetime = (id: string) => {
+    setLifetimeGrants(revokeLifetimeAccess(id));
+    setUsers(getUsers());
+  };
+
+  const startEditUser = (u: DemoUser) => {
+    setEditingUserId(u.id);
+    setEditUserName(u.name);
+    setEditUserEmail(u.email);
+    setEditUserPlanId(u.lifetime ? 'lifetime' : u.planId);
+    setUserEditError(null);
+    setConfirmDeleteUserId(null);
+  };
+
+  const handleSaveUserEdit = (e: FormEvent, userId: string) => {
+    e.preventDefault();
+    setUserEditError(null);
+    const res = updateUser(userId, {
+      name: editUserName,
+      email: editUserEmail,
+      planId: editUserPlanId,
+    });
+    if (!res.ok) {
+      setUserEditError(res.error || 'Could not update user.');
+      return;
+    }
+    setUsers(res.users);
+    setEditingUserId(null);
+  };
+
+  const handleConfirmDeleteUser = (userId: string) => {
+    setUsers(deleteUser(userId));
+    setConfirmDeleteUserId(null);
+    if (editingUserId === userId) {
+      setEditingUserId(null);
+    }
+  };
+
   const renderPanel = () => {
     switch (activeTab) {
       case 'Overview':
@@ -702,13 +864,13 @@ export function AdminPanel() {
                 </span>
                 <div>
                   <div className="stat-value">PKR {demoRevenue}</div>
-                  <div className="stat-label">Demo revenue</div>
+                  <div className="stat-label">Approved payments</div>
                 </div>
               </div>
             </section>
 
-            <section className="card form-stack" aria-label="Viral loop stats">
-              <h2 className="card-title">Viral Loop &amp; Retention</h2>
+            <section className="card form-stack" aria-label="Growth and retention stats">
+              <h2 className="card-title">Invites &amp; Retention</h2>
               <div className="list-stack">
                 <div className="list-item">
                   <span>Total invites</span>
@@ -716,10 +878,10 @@ export function AdminPanel() {
                 </div>
                 <div className="list-item">
                   <div>
-                    <div>K-factor</div>
+                    <div>Viral growth score</div>
                     <div className="field-hint">
                       {invitesPerUser.toFixed(2)} invites/user ×{' '}
-                      {Math.round(conversionRate * 100)}% conversion
+                      {Math.round(conversionRate * 100)}% paid signups
                     </div>
                   </div>
                   <span className="badge badge-emerald">
@@ -733,7 +895,7 @@ export function AdminPanel() {
                   </span>
                 </div>
                 <div className="list-item">
-                  <span>Day-7 retention marker</span>
+                  <span>7-day active users</span>
                   <span className="badge badge-violet">
                     {day7RetainedCount}/{users.length} ({day7RetentionPct}%)
                   </span>
@@ -745,6 +907,294 @@ export function AdminPanel() {
                   </span>
                 </div>
               </div>
+            </section>
+          </div>
+        );
+
+      case 'Analytics':
+        return (
+          <div className="form-stack">
+            <section className="stat-grid" aria-label="Analytics summary">
+              <div className="stat-card">
+                <span className="feature-icon icon-cyan">
+                  <UsersIcon size={20} />
+                </span>
+                <div>
+                  <div className="stat-value">{analytics.totalUsers}</div>
+                  <div className="stat-label">Total users</div>
+                </div>
+              </div>
+
+              <div className="stat-card">
+                <span className="feature-icon icon-emerald">
+                  <PlusIcon size={20} />
+                </span>
+                <div>
+                  <div className="stat-value">
+                    {analytics.newUsersThisMonth}
+                  </div>
+                  <div className="stat-label">New users this month</div>
+                </div>
+              </div>
+
+              <div className="stat-card">
+                <span className="feature-icon icon-violet">
+                  <WalletIcon size={20} />
+                </span>
+                <div>
+                  <div className="stat-value">
+                    {analytics.purchases.approved} / {analytics.purchases.total}
+                  </div>
+                  <div className="stat-label">Approved / total orders</div>
+                </div>
+              </div>
+
+              <div className="stat-card">
+                <span className="feature-icon icon-amber">
+                  <BarChartIcon size={20} />
+                </span>
+                <div>
+                  <div className="stat-value">
+                    PKR {analytics.purchases.totalAmount}
+                  </div>
+                  <div className="stat-label">Approved total</div>
+                </div>
+              </div>
+            </section>
+
+            <section className="card form-stack" aria-label="Monthly usage">
+              <h2 className="card-title">
+                <BarChartIcon size={18} />
+                Monthly Usage
+              </h2>
+              {analytics.monthlyUsage.length === 0 ? (
+                <p className="field-hint" style={{ margin: 0 }}>
+                  No activity recorded yet.
+                </p>
+              ) : (
+                <div className="admin-table-wrap">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>Month</th>
+                        <th>Tasks / Activity</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {analytics.monthlyUsage.map((row) => (
+                        <tr key={row.month}>
+                          <td>{row.month}</td>
+                          <td>
+                            <strong>{row.tasks}</strong>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <section className="card form-stack" aria-label="Plans distribution">
+              <h2 className="card-title">Plans Distribution</h2>
+              <div className="admin-table-wrap">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Plan</th>
+                      <th>Users</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {analytics.plansDistribution.map((row) => (
+                      <tr key={row.planId}>
+                        <td>{row.planName}</td>
+                        <td>
+                          <span className="badge badge-violet">{row.count}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section className="card form-stack" aria-label="Purchases breakdown">
+              <h2 className="card-title">Purchases Summary</h2>
+              <div className="list-stack">
+                <div className="list-item">
+                  <span>Total submitted orders</span>
+                  <strong>{analytics.purchases.total}</strong>
+                </div>
+                <div className="list-item">
+                  <span>Approved orders</span>
+                  <strong>{analytics.purchases.approved}</strong>
+                </div>
+                <div className="list-item">
+                  <span>Total approved amount</span>
+                  <strong>PKR {analytics.purchases.totalAmount}</strong>
+                </div>
+              </div>
+
+              <h3 className="field-label" style={{ margin: '6px 0 0' }}>
+                Approved Purchases by Plan
+              </h3>
+              {analytics.purchases.byPlan.length === 0 ? (
+                <p className="field-hint" style={{ margin: 0 }}>
+                  No approved purchases yet.
+                </p>
+              ) : (
+                <div className="admin-table-wrap">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>Plan</th>
+                        <th>Count</th>
+                        <th>Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {analytics.purchases.byPlan.map((row) => (
+                        <tr key={row.planId}>
+                          <td>{row.planName}</td>
+                          <td>{row.count}</td>
+                          <td>PKR {row.amount}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <h3 className="field-label" style={{ margin: '6px 0 0' }}>
+                Approved Purchases by Month
+              </h3>
+              {analytics.purchases.byMonth.length === 0 ? (
+                <p className="field-hint" style={{ margin: 0 }}>
+                  No approved purchases yet.
+                </p>
+              ) : (
+                <div className="admin-table-wrap">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>Month</th>
+                        <th>Count</th>
+                        <th>Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {analytics.purchases.byMonth.map((row) => (
+                        <tr key={row.month}>
+                          <td>{row.month}</td>
+                          <td>{row.count}</td>
+                          <td>PKR {row.amount}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </div>
+        );
+
+      case 'Lifetime':
+        return (
+          <div className="form-stack">
+            <div className="alert alert-info">
+              This person gets free access forever when they log in with this
+              email and password.
+            </div>
+
+            <form onSubmit={handleGrantLifetime} className="card form-stack">
+              <h2 className="card-title">
+                <SparkleIcon size={18} />
+                Give Free-for-Life Access
+              </h2>
+
+              <label className="field">
+                <span className="field-label">User email</span>
+                <input
+                  type="email"
+                  className="input"
+                  value={lifetimeEmail}
+                  onChange={(e) => setLifetimeEmail(e.target.value)}
+                  placeholder="user@example.com"
+                  required
+                />
+              </label>
+
+              <label className="field">
+                <span className="field-label">Password (at least 6 characters)</span>
+                <input
+                  type="password"
+                  className="input"
+                  value={lifetimePassword}
+                  onChange={(e) => setLifetimePassword(e.target.value)}
+                  placeholder="Set password for this user"
+                  minLength={6}
+                  autoComplete="new-password"
+                  required
+                />
+              </label>
+
+              {lifetimeFeedback && (
+                <div
+                  className={
+                    lifetimeFeedback.ok
+                      ? 'alert alert-success'
+                      : 'alert alert-error'
+                  }
+                  role="status"
+                >
+                  {lifetimeFeedback.text}
+                </div>
+              )}
+
+              <button type="submit" className="btn btn-primary btn-full">
+                <SparkleIcon size={16} />
+                Grant lifetime access
+              </button>
+            </form>
+
+            <section className="card form-stack" aria-label="Free-for-life users list">
+              <h2 className="card-title">
+                Free-for-Life Users ({lifetimeGrants.length})
+              </h2>
+
+              {lifetimeGrants.length === 0 ? (
+                <p className="field-hint" style={{ margin: 0 }}>
+                  No lifetime grants added yet.
+                </p>
+              ) : (
+                <div className="list-stack">
+                  {lifetimeGrants.map((grant) => (
+                    <div key={grant.id} className="admin-row-card">
+                      <div className="admin-row-head">
+                        <div style={{ minWidth: 0 }}>
+                          <strong style={{ overflowWrap: 'anywhere' }}>
+                            {grant.email}
+                          </strong>
+                          <div className="field-hint">
+                            Granted:{' '}
+                            {new Date(grant.grantedAt).toLocaleDateString()} •
+                            By: {grant.grantedBy}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => handleRevokeLifetime(grant.id)}
+                        >
+                          <TrashIcon size={14} />
+                          Revoke
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
           </div>
         );
@@ -883,6 +1333,7 @@ export function AdminPanel() {
                 </div>
 
                 <button type="submit" className="btn btn-primary btn-full">
+                  <PlusIcon size={16} />
                   Create Provider
                 </button>
               </form>
@@ -994,6 +1445,7 @@ export function AdminPanel() {
                                 )
                               }
                             >
+                              <CheckIcon size={14} />
                               Approve &amp; Activate
                             </button>
                             <button
@@ -1009,6 +1461,7 @@ export function AdminPanel() {
                                 )
                               }
                             >
+                              <XIcon size={14} />
                               Reject
                             </button>
                           </div>
@@ -1096,6 +1549,7 @@ export function AdminPanel() {
                   />
                 </label>
                 <button type="submit" className="btn btn-primary btn-full">
+                  <PlusIcon size={16} />
                   Add Plan
                 </button>
               </form>
@@ -1112,61 +1566,222 @@ export function AdminPanel() {
           </div>
         );
 
-      case 'Users':
+      case 'Users': {
+        const query = userSearch.trim().toLowerCase();
+        const filteredUsers = query
+          ? users.filter(
+              (u) =>
+                u.name.toLowerCase().includes(query) ||
+                u.email.toLowerCase().includes(query)
+            )
+          : users;
+
         return (
           <div className="card form-stack">
-            <h2 className="card-title">Demo Users ({users.length})</h2>
-            <div className="admin-table-wrap">
-              <table className="admin-table">
-                <thead>
-                  <tr>
-                    <th>User</th>
-                    <th>Plan</th>
-                    <th>Streak</th>
-                    <th>Referrals</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {users.map((u) => (
-                    <tr key={u.id}>
-                      <td>
-                        <div style={{ fontWeight: 600 }}>{u.name}</div>
-                        <div className="field-hint">{u.email}</div>
-                      </td>
-                      <td>
-                        <span className="badge badge-violet">{u.planId}</span>
-                      </td>
-                      <td>{u.streakDays}d</td>
-                      <td>{u.referralsCount}</td>
-                      <td>
-                        <span
-                          className={
-                            u.status === 'active'
-                              ? 'badge badge-emerald'
-                              : 'badge badge-danger'
-                          }
-                        >
-                          {u.status}
-                        </span>
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => setUsers(toggleUserStatus(u.id))}
-                        >
-                          {u.status === 'active' ? 'Suspend' : 'Activate'}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="page-header">
+              <h2 className="card-title" style={{ margin: 0 }}>
+                Users ({filteredUsers.length} / {users.length})
+              </h2>
             </div>
+
+            <input
+              type="search"
+              className="input"
+              value={userSearch}
+              onChange={(e) => setUserSearch(e.target.value)}
+              placeholder="Search by name or email..."
+              aria-label="Search users by name or email"
+            />
+
+            {filteredUsers.length === 0 ? (
+              <p className="field-hint" style={{ margin: 0 }}>
+                No matching users found.
+              </p>
+            ) : (
+              <div className="list-stack">
+                {filteredUsers.map((u) => {
+                  const isEditing = editingUserId === u.id;
+                  const isConfirmingDelete = confirmDeleteUserId === u.id;
+
+                  return (
+                    <div key={u.id} className="admin-row-card form-stack">
+                      <div className="admin-row-head">
+                        <div style={{ minWidth: 0 }}>
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              flexWrap: 'wrap',
+                            }}
+                          >
+                            <strong style={{ fontSize: '0.94rem' }}>
+                              {u.name}
+                            </strong>
+                            <span className="badge badge-violet">
+                              {u.lifetime ? 'lifetime' : u.planId}
+                            </span>
+                            <span
+                              className={
+                                u.status === 'active'
+                                  ? 'badge badge-emerald'
+                                  : 'badge badge-danger'
+                              }
+                            >
+                              {u.status}
+                            </span>
+                          </div>
+                          <div
+                            className="field-hint"
+                            style={{ marginTop: 2, overflowWrap: 'anywhere' }}
+                          >
+                            {u.email}
+                          </div>
+                          <div className="field-hint" style={{ marginTop: 2 }}>
+                            Streak: {u.streakDays}d • Referrals:{' '}
+                            {u.referralsCount} • Joined: {u.joinedAt}
+                          </div>
+                        </div>
+                      </div>
+
+                      {isEditing ? (
+                        <form
+                          onSubmit={(e) => handleSaveUserEdit(e, u.id)}
+                          className="form-stack admin-row-body"
+                        >
+                          <div className="admin-grid-2">
+                            <label className="field">
+                              <span className="field-label">Name</span>
+                              <input
+                                type="text"
+                                className="input"
+                                value={editUserName}
+                                onChange={(e) =>
+                                  setEditUserName(e.target.value)
+                                }
+                                required
+                              />
+                            </label>
+                            <label className="field">
+                              <span className="field-label">Email</span>
+                              <input
+                                type="email"
+                                className="input"
+                                value={editUserEmail}
+                                onChange={(e) =>
+                                  setEditUserEmail(e.target.value)
+                                }
+                                required
+                              />
+                            </label>
+                          </div>
+
+                          <label className="field">
+                            <span className="field-label">Plan</span>
+                            <select
+                              className="select"
+                              value={editUserPlanId}
+                              onChange={(e) =>
+                                setEditUserPlanId(e.target.value)
+                              }
+                            >
+                              {plans.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          {userEditError && (
+                            <div className="alert alert-error" role="alert">
+                              {userEditError}
+                            </div>
+                          )}
+
+                          <div className="input-row" style={{ flexWrap: 'wrap' }}>
+                            <button
+                              type="submit"
+                              className="btn btn-primary btn-sm"
+                              style={{ flex: 1 }}
+                            >
+                              <CheckIcon size={14} />
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              style={{ flex: 1 }}
+                              onClick={() => setEditingUserId(null)}
+                            >
+                              <XIcon size={14} />
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      ) : isConfirmingDelete ? (
+                        <div className="alert alert-error form-stack">
+                          <span>
+                            Delete <strong>{u.name}</strong> ({u.email})? This
+                            cannot be undone.
+                          </span>
+                          <div className="input-row" style={{ flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              style={{ flex: 1 }}
+                              onClick={() => handleConfirmDeleteUser(u.id)}
+                            >
+                              <TrashIcon size={14} />
+                              Confirm Delete
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              style={{ flex: 1 }}
+                              onClick={() => setConfirmDeleteUserId(null)}
+                            >
+                              <XIcon size={14} />
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="user-card-actions">
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => setUsers(toggleUserStatus(u.id))}
+                          >
+                            <ShieldIcon size={14} />
+                            {u.status === 'active' ? 'Suspend' : 'Activate'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => startEditUser(u)}
+                          >
+                            <EditIcon size={14} />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => setConfirmDeleteUserId(u.id)}
+                          >
+                            <TrashIcon size={14} />
+                            Delete
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         );
+      }
 
       case 'Settings':
         return (
@@ -1190,7 +1805,39 @@ export function AdminPanel() {
                 </div>
               )}
               <button type="submit" className="btn btn-secondary btn-sm">
+                <CheckIcon size={14} />
                 Save Display Name
+              </button>
+            </form>
+
+            <form
+              onSubmit={handleSaveGoogleClientId}
+              className="card form-stack"
+            >
+              <h2 className="card-title">Google Sign-In Setup</h2>
+              <label className="field">
+                <span className="field-label">Google OAuth Client ID</span>
+                <input
+                  type="text"
+                  className="input"
+                  value={googleClientId}
+                  onChange={(e) => setGoogleClientId(e.target.value)}
+                  placeholder="e.g. 1234567890-abc.apps.googleusercontent.com"
+                />
+                <span className="field-hint">
+                  Optional. Leave empty until you set up Google OAuth for your
+                  web domain. When empty, the Continue with Google button on the
+                  login page asks users to sign in with email and password.
+                </span>
+              </label>
+              {googleSavedMsg && (
+                <div className="alert alert-success" role="status">
+                  {googleSavedMsg}
+                </div>
+              )}
+              <button type="submit" className="btn btn-secondary btn-sm">
+                <CheckIcon size={14} />
+                Save Google Client ID
               </button>
             </form>
 
@@ -1239,19 +1886,18 @@ export function AdminPanel() {
               )}
 
               <button type="submit" className="btn btn-primary btn-full">
+                <ShieldIcon size={16} />
                 Update Password
               </button>
             </form>
 
-            <section className="card form-stack danger-zone" aria-label="Danger zone">
+            <section className="card form-stack danger-zone" aria-label="Session notice">
               <h2 className="card-title" style={{ color: '#fda4af' }}>
-                Danger Zone &amp; Session Notice
+                Session &amp; Storage Notice
               </h2>
               <p className="field-hint" style={{ margin: 0 }}>
-                Admin sessions are per-browser (stored in{' '}
-                <code>sessionStorage</code>) and demo configuration lives in{' '}
-                <code>localStorage</code>. Server-side session tokens and
-                encrypted secret storage are post-submission milestones.
+                Your admin login stays open in this browser tab, and app
+                settings are saved on this device.
               </p>
             </section>
           </div>
@@ -1274,6 +1920,7 @@ export function AdminPanel() {
           className="btn btn-secondary btn-sm"
           onClick={handleSignOut}
         >
+          <LogOutIcon size={14} />
           Sign out
         </button>
       </div>
@@ -1288,6 +1935,7 @@ export function AdminPanel() {
             className={activeTab === tab ? 'tab-btn active' : 'tab-btn'}
             onClick={() => setActiveTab(tab)}
           >
+            {renderTabIcon(tab)}
             {tab}
           </button>
         ))}
