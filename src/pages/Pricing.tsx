@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CheckoutFlow } from '../components/CheckoutFlow';
 import { CheckIcon, WalletIcon } from '../components/Icons';
+import { Logo } from '../components/Logo';
 import {
   getCurrentUser,
   getPaymentMethods,
@@ -30,18 +31,27 @@ export function Pricing() {
     return () => window.removeEventListener(STORE_UPDATED_EVENT, sync);
   }, []);
 
-  const selectedPlan = plans.find((p) => p.id === selectedPlanId) ?? null;
+  const selectedPlan =
+    plans.find(
+      (p) =>
+        p.id === selectedPlanId && p.purchasable !== false && p.id !== 'lifetime'
+    ) ?? null;
 
   return (
     <>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Plans &amp; Pricing</h1>
-          <p className="page-subtitle">Simple plans for every voice</p>
+          <h1 className="page-title">Plans</h1>
+          <p className="page-subtitle">
+            5 free tries, then log in for 14 free days
+          </p>
         </div>
-        <span className="feature-icon icon-emerald">
-          <WalletIcon size={20} />
-        </span>
+        <Logo size="medium" />
+      </div>
+
+      <div className="alert alert-info">
+        When your 14-day free trial ends, pick a monthly plan below or share the
+        app for 2 extra days per share, no limit set yet.
       </div>
 
       {selectedPlan && (
@@ -96,7 +106,12 @@ export function Pricing() {
                 ))}
               </ul>
 
-              {plan.pricePkr > 0 ? (
+              {plan.purchasable === false || plan.id === 'lifetime' ? (
+                <div className="field-hint" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <CheckIcon size={14} />
+                  Free for life — only given by the owner. Cannot be bought here.
+                </div>
+              ) : plan.pricePkr > 0 ? (
                 <button
                   type="button"
                   className={
@@ -106,8 +121,9 @@ export function Pricing() {
                   }
                   onClick={() => setSelectedPlanId(plan.id)}
                 >
+                  {isSelected ? <CheckIcon size={16} /> : <WalletIcon size={16} />}
                   {isSelected
-                    ? 'Checkout open above'
+                    ? 'Payment open above'
                     : isCurrent
                       ? `Renew ${plan.name}`
                       : `Choose ${plan.name}`}
@@ -115,7 +131,7 @@ export function Pricing() {
               ) : (
                 <div className="field-hint" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <CheckIcon size={14} />
-                  Included free for everyone — invite friends to earn extra trial days.
+                  Included free — 5 free tries, then log in for 14 free days.
                 </div>
               )}
             </article>
@@ -123,24 +139,28 @@ export function Pricing() {
         })}
       </section>
 
-      <section className="card form-stack" aria-label="Enabled payment methods">
-        <h2 className="card-title">Accepted payment methods</h2>
+      <section className="card form-stack" aria-label="Ways to pay">
+        <h2 className="card-title">
+          <WalletIcon size={18} />
+          Ways to Pay
+        </h2>
         {enabledMethods.length === 0 ? (
           <p className="page-subtitle" style={{ marginTop: 0 }}>
-            No payment methods are currently enabled.
+            No payment options are turned on right now.
           </p>
         ) : (
           <div className="chip-row">
             {enabledMethods.map((method) => (
               <span key={method.id} className="chip chip-highlight">
+                <WalletIcon size={14} />
                 {method.displayName || method.name}
               </span>
             ))}
           </div>
         )}
         <div className="alert alert-info">
-          Only admin-enabled payment methods appear here. Manual wallet
-          transfers are verified by the admin to activate your plan.
+          Only active payment options show here. Wallet transfers are checked by
+          the owner before your plan turns on.
         </div>
       </section>
     </>

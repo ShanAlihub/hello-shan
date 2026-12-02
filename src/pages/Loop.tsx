@@ -6,6 +6,7 @@ import {
   FlameIcon,
   GiftIcon,
   MicIcon,
+  PlusIcon,
   ShareIcon,
   SnowflakeIcon,
   TrophyIcon,
@@ -18,12 +19,16 @@ import {
   getFamilyLeague,
   getReferral,
   getStreak,
+  getTrialStatus,
+  load,
   markMilestoneShared,
+  recordApkShare,
   STORE_UPDATED_EVENT,
   type DemoUser,
   type FamilyMember,
   type ReferralRecord,
   type StreakState,
+  type TrialStatus,
 } from '../lib/store';
 import { getVoiceEngine } from '../lib/voiceEngine';
 
@@ -43,8 +48,8 @@ const FAQ_ITEMS = [
     a: 'Yes! Hello Shan supports Urdu (ur-PK), Roman Urdu, English, and 7+ more languages, plus Slow Mode (0.75x) for easy listening.',
   },
   {
-    q: 'How does the referral reward work?',
-    a: 'Free users earn +2 trial days per invite (up to +30 days). Paid Pro & Premium users earn +30 voice minutes per invite.',
+    q: 'How does the share & referral reward work?',
+    a: 'You earn 2 extra days per share, no limit set yet — both when you share the APK and when a friend joins. Paid Pro & Premium users also earn +30 voice minutes per invite.',
   },
 ];
 
@@ -53,6 +58,13 @@ export function Loop() {
   const [referral, setReferral] = useState<ReferralRecord>(() => getReferral());
   const [streak, setStreak] = useState<StreakState>(() => getStreak());
   const [family, setFamily] = useState<FamilyMember[]>(() => getFamilyLeague());
+  const [trialStatus, setTrialStatus] = useState<TrialStatus>(() =>
+    getTrialStatus()
+  );
+  const [apkExtraDays, setApkExtraDays] = useState<number>(
+    () => load().trial.trialDaysExtra
+  );
+  const [apkShareMsg, setApkShareMsg] = useState<string | null>(null);
 
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -70,6 +82,8 @@ export function Loop() {
       setReferral(getReferral());
       setStreak(getStreak());
       setFamily(getFamilyLeague());
+      setTrialStatus(getTrialStatus());
+      setApkExtraDays(load().trial.trialDaysExtra);
     };
     window.addEventListener(STORE_UPDATED_EVENT, sync);
     return () => window.removeEventListener(STORE_UPDATED_EVENT, sync);
@@ -125,6 +139,15 @@ export function Loop() {
     setFriendContact('');
   };
 
+  const handleShareApk = () => {
+    const res = recordApkShare();
+    setApkExtraDays(res.extraDays);
+    setTrialStatus(getTrialStatus());
+    setApkShareMsg(
+      `APK shared! Total extra days earned: +${res.extraDays} days (2 extra days per share, no limit set yet).`
+    );
+  };
+
   const todayShareMessage = `Aaj Hello Shan ne ${streak.tasksToday} kaam kiye — ${streak.minutesSavedWeekly} minute bachaye!`;
   const weeklyShareMessage = `Your week with Hello Shan: ${streak.weeklyTasks} tasks done, ${streak.minutesSavedWeekly} minutes saved, ${streak.currentStreak}-day streak!`;
 
@@ -134,13 +157,51 @@ export function Loop() {
         <div>
           <h1 className="page-title">Invite &amp; Earn</h1>
           <p className="page-subtitle">
-            Streaks, referrals, share cards &amp; family league
+            Daily streak, invite rewards, and family fun
           </p>
         </div>
         <span className="feature-icon icon-violet">
           <GiftIcon size={20} />
         </span>
       </div>
+
+      {/* APK Share / Transfer Bonus */}
+      <section className="card form-stack" aria-label="Share the app">
+        <div className="page-header">
+          <h2 className="card-title" style={{ margin: 0 }}>
+            <ShareIcon size={18} />
+            Share the App (+2 free days)
+          </h2>
+          <span className="badge badge-emerald">+{apkExtraDays}d extra</span>
+        </div>
+
+        <p className="field-hint" style={{ margin: 0, color: 'var(--text-primary)' }}>
+          Send the Hello Shan app to a friend and get{' '}
+          <strong>2 extra days per share, no limit set yet</strong>.
+          {trialStatus.state === 'trial' && (
+            <>
+              {' '}
+              You currently have <strong>{trialStatus.daysLeft} days</strong>{' '}
+              left in your trial.
+            </>
+          )}
+        </p>
+
+        <button
+          type="button"
+          className="btn btn-primary btn-full"
+          onClick={handleShareApk}
+        >
+          <ShareIcon size={16} />
+          Share the App
+        </button>
+
+        {apkShareMsg && (
+          <div className="alert alert-success" role="status">
+            {apkShareMsg}
+          </div>
+        )}
+      </section>
 
       {/* Loop 1: Streak & Freeze & Milestones */}
       <section className="card form-stack" aria-label="Voice streak">
@@ -165,9 +226,9 @@ export function Loop() {
               <SnowflakeIcon size={16} />
             </span>
             <span>
-              <strong>Streak Freeze</strong>
+              <strong>Streak Saver</strong>
               <span className="field-hint" style={{ display: 'block' }}>
-                {streak.freezesAvailable} freeze available • refills weekly
+                {streak.freezesAvailable} available • refills every week
               </span>
             </span>
           </span>
@@ -177,7 +238,8 @@ export function Loop() {
             disabled={streak.freezesAvailable <= 0}
             onClick={handleUseFreeze}
           >
-            Use Freeze
+            <SnowflakeIcon size={14} />
+            Save Streak
           </button>
         </div>
 
@@ -253,12 +315,18 @@ export function Loop() {
             </>
           ) : (
             <>
-              <strong>Free user reward:</strong> You both get{' '}
-              <strong>+2 trial days</strong> per invite (max +30 days — current
-              bonus: <strong>+{referral.trialDaysBonus} days</strong>).
+              <strong>Free user reward:</strong> You get{' '}
+              <strong>2 extra days per share, no limit set yet</strong>{' '}
+              (current bonus: <strong>+{referral.trialDaysBonus} days</strong>).
             </>
           )}
         </p>
+
+        {referral.referredBy && (
+          <p className="field-hint" style={{ margin: 0 }}>
+            You joined through an invite (code <strong>{referral.referredBy}</strong>)
+          </p>
+        )}
 
         <div className="referral-code-row">
           <span className="referral-code">{referral.code}</span>
@@ -303,6 +371,10 @@ export function Loop() {
           Invite on WhatsApp
         </a>
 
+        <div className="field-hint">
+          Demo only — this simulates an invite on this device for testing. Real invites count when a friend opens your share link.
+        </div>
+
         <form onSubmit={handleSimulateInvite} className="input-row" style={{ flexWrap: 'wrap' }}>
           <input
             type="text"
@@ -321,6 +393,7 @@ export function Loop() {
             placeholder="0300-1234567"
           />
           <button type="submit" className="btn btn-secondary btn-sm">
+            <PlusIcon size={14} />
             Simulate Invite
           </button>
         </form>
@@ -401,11 +474,11 @@ export function Loop() {
       </section>
 
       {/* Loop 4: Family League */}
-      <section className="card form-stack" aria-label="Family league leaderboard">
+      <section className="card form-stack" aria-label="Family leaderboard">
         <div className="page-header">
           <h2 className="card-title" style={{ margin: 0 }}>
             <TrophyIcon size={18} />
-            Family League
+            Family Leaderboard
           </h2>
           <button
             type="button"
@@ -413,7 +486,7 @@ export function Loop() {
             onClick={handleAnnounceWinner}
           >
             <MicIcon size={14} />
-            Announce winner by voice
+            Speak winner aloud
           </button>
         </div>
 
@@ -451,8 +524,8 @@ export function Loop() {
       </section>
 
       {/* Loop 5: Content Loop FAQ */}
-      <section className="card form-stack" aria-label="Frequently asked questions">
-        <h2 className="card-title">Quick Answers (for Shared Links)</h2>
+      <section className="card form-stack" aria-label="Common questions">
+        <h2 className="card-title">Common Questions</h2>
         <div className="list-stack">
           {FAQ_ITEMS.map((item) => (
             <div key={item.q} className="admin-row-card">
